@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kda-metax"
+version = "0.1.0"
+description = "Kernel Design Agents (KDA) workflow, white-box mxcc diagnostics, anti-reward-hacking judge, and hardware skills for MetaX C550 (MACA) GPUs."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+gpu = ["torch>=2.3"]
+
+[project.scripts]
+kda-metax = "kda_metax.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
