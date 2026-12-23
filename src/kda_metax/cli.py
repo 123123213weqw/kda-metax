@@ -9,6 +9,11 @@ from pathlib import Path
 
 from kda_metax.gpu_guard import check_gpu_health, lint_kernel_file, scan_driver_logs
 from kda_metax.mxcc_diag import parse_resource_log, run_mxcc_diag
+from kda_metax.pipeline import (
+    static_check_candidate,
+    verify_task_manifest,
+    write_task_manifest,
+)
 from kda_metax.roofline import analyze_roofline
 
 
@@ -104,6 +109,36 @@ def _cmd_scan_logs(args: argparse.Namespace) -> int:
     return 1
 
 
+def _cmd_lock_task(args: argparse.Namespace) -> int:
+    out = write_task_manifest(args.task_dir)
+    print(f"[LOCK_TASK] Wrote tamper-evident manifest: {out}")
+    return 0
+
+
+def _cmd_verify_manifest(args: argparse.Namespace) -> int:
+    ok, errs = verify_task_manifest(args.task_dir)
+    if ok:
+        print(f"[MANIFEST] {args.task_dir}: VERIFIED OK")
+        return 0
+    for e in errs:
+        print(f"[MANIFEST] FAIL: {e}", file=sys.stderr)
+    return 1
+
+
+def _cmd_static_gate(args: argparse.Namespace) -> int:
+    if args.task_dir:
+        ok, errs = verify_task_manifest(args.task_dir)
+        if not ok:
+            for e in errs:
+                print(f"[STAGE0] MANIFEST FAIL: {e}", file=sys.stderr)
+            return 1
+    res = static_check_candidate(
+        args.files, forbid_fallback_imports=not args.allow_fallback_imports
+    )
+    print(f"[STAGE0] {'PASS' if res.passed else 'FAIL'}: {res.message}")
+    return 0 if res.passed else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="kda-metax",
@@ -134,6 +169,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_log = sub.add_parser("scan-logs", help="Scan logs for [MXKW][E] driver errors")
     p_log.add_argument("logfile", help="Path to server/kernel log file")
     p_log.set_defaults(func=_cmd_scan_logs)
+
+    p_lock = sub.add_parser("lock-task", help="Generate manifest.sha256 for locked task files")
+    p_lock.add_argument("task_dir", help="Path to tasks/<task_name>")
+    p_lock.set_defaults(func=_cmd_lock_task)
+
+    p_vm = sub.add_parser("verify-manifest", help="Verify tamper-evident manifest.sha256")
+    p_vm.add_argument("task_dir", help="Path to tasks/<task_name>")
+    p_vm.set_defaults(func=_cmd_verify_manifest)
+
+    p_s0 = sub.add_parser("stage0", help="Run Stage 0 static anti-cheat gate on candidate files")
+    p_s0.add_argument("files", nargs="+", help="Candidate .cu/.py files")
+    p_s0.add_argument("--task-dir", help="Optional task dir whose manifest.sha256 is verified")
+    p_s0.add_argument("--allow-fallback-imports", action="store_true")
+    p_s0.set_defaults(func=_cmd_static_gate)
 
     return p
 

@@ -98,10 +98,13 @@ kda-metax check-gpu
 
 ## Safety & Anti-Reward-Hacking Principles
 
+See [`docs/anti-cheating-judge.md`](docs/anti-cheating-judge.md) for the full 5-stage defense architecture inspired by `NVlabs/kda`:
+
 1. **Zero unbounded GPU spin-waits**: Every polling loop in device code must carry a bounded iteration or `clock64()` watchdog (`kda-metax lint` enforces this statically).
-2. **Staged bring-up**: Always verify 1-GPU correctness → edge/NaN cases → CUDAGraph replay → multi-GPU scale-out.
-3. **Stop on driver warnings**: Any `[MXKW][E]` queue warning or `Not Available` GPU state aborts execution immediately.
-4. **Locked evaluation**: Task reference implementations and judges under `tasks/*/` are read-only during optimization; outputs are NaN-poisoned before launch to prevent silent partial writes.
+2. **Tamper-evident manifest & Stage 0 gate**: `kda-metax lock-task` / `verify-manifest` locks reference & judge files via SHA-256; `kda-metax stage0` blocks forbidden library-fallback imports (`flash_attn`, `fla`, `triton`, `vllm`) and static safety violations before touching a GPU.
+3. **Per-output calibrated verification**: `output` and `final_state` are verified independently with dual `allclose + max_rel_l2` bounds, optional `scale_atol_by_rms`, NaN-poisoned output buffers, and read-only input SHA-256 checksums.
+4. **Opaque holdout + Perturbed Replay + Sandwich Baseline**: Private holdouts return redacted PASS/FAIL only; Stage 4 verifies in-place mutated inputs on the same captured CUDAGraph/callable and checks before/after baseline drift.
+5. **Stop on driver warnings**: Any `[MXKW][E]` queue warning or `Not Available` GPU state aborts execution immediately.
 
 ---
 
